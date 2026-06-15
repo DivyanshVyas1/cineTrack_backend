@@ -15,7 +15,7 @@ const sendTokenResponse = (res, result, message, statusCode = 200) => {
   res.status(statusCode).cookie("token", token, options).json({
     success: true,
     message,
-    data: { user } // token removed from body to enforce HttpOnly usage
+    data: { user, token } // Restored token to body for cross-domain support
   });
 };
 
