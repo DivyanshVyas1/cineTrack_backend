@@ -2,8 +2,11 @@ const jwt = require("jsonwebtoken");
 const { jwtSecret } = require("../config/jwt");
 
 const optionalAuthMiddleware = (req, _res, next) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
+  let token = req.cookies?.token;
+  if (!token || token === "none") {
+    const authHeader = req.headers.authorization;
+    token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
+  }
   if (!token) return next();
 
   try {

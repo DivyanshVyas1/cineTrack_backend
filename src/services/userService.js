@@ -23,44 +23,42 @@ const getProfileByUsername = async (username, viewerId) => {
     const status = viewerId
       ? await socialService.getFollowStatus(viewerId, username)
       : { isFollowing: false, requestPending: false, followersCount: 0, followingCount: 0 };
+    
     const canViewContent = status.isFollowing;
-    const [genreOverall, tasteMatch, postsCount, watchTimeAgs] = await Promise.all([
-      getGenreStatsForUser(Post, user._id),
-      viewerId ? getTasteMatchBetween(viewerId, user._id) : null,
-      Post.countDocuments({ user: user._id }),
-      Post.aggregate([
-        { $match: { user: user._id, type: { $in: ["movie", "series"] } } },
-        { $group: { _id: null, total: { $sum: "$duration" } } }
-      ])
-    ]);
-    const totalWatchTime = watchTimeAgs.length > 0 ? watchTimeAgs[0].total : 0;
+    
+    // Always compute taste match, as requested by the user
+    const tasteMatch = viewerId ? await getTasteMatchBetween(viewerId, user._id) : null;
 
-    return {
-      user: {
-        _id: user._id,
-        username: user.username,
-        name: user.name,
-        avatar: user.avatar,
-        bio: user.bio,
-        isPrivate: true,
-        favoriteCharacters: user.favoriteCharacters || [],
-        ganduCharacters: user.ganduCharacters || [],
-      },
-      isPrivateProfile: true,
-      canViewContent,
-      isFollowing: status.isFollowing,
-      requestPending: status.requestPending,
-      tasteMatchPercent: tasteMatch?.percent ?? null,
-      genreOverall,
-      stats: {
-        followersCount: status.followersCount,
-        followingCount: status.followingCount,
-        postsCount,
-        averageRating: null,
-        ratingsCount: 0,
-        totalWatchTime,
-      },
-    };
+    // If not a follower, return strictly restricted data
+    if (!canViewContent) {
+      const postsCount = await Post.countDocuments({ user: user._id });
+      return {
+        user: {
+          _id: user._id,
+          username: user.username,
+          name: user.name,
+          avatar: user.avatar,
+          bio: user.bio,
+          isPrivate: true,
+          favoriteCharacters: user.favoriteCharacters || [],
+          ganduCharacters: user.ganduCharacters || [],
+        },
+        isPrivateProfile: true,
+        canViewContent: false,
+        isFollowing: false,
+        requestPending: status.requestPending,
+        tasteMatchPercent: tasteMatch?.percent ?? null,
+        genreOverall: null,
+        stats: {
+          followersCount: status.followersCount,
+          followingCount: status.followingCount,
+          postsCount,
+          averageRating: null,
+          ratingsCount: 0,
+          totalWatchTime: 0,
+        },
+      };
+    }
   }
 
   const [social, ratingStats, tasteReviews, genreOverall, postsCount, watchTimeAgs] = await Promise.all([

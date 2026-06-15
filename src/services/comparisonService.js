@@ -2,6 +2,7 @@ const Post = require("../models/Post");
 const User = require("../models/User");
 const { getTasteMatchBetween } = require("./tasteMatchService");
 const { incrementTasteMatches } = require("./analyticsService");
+const { canViewPrivateUserContent } = require("./socialService");
 
 const buildTitleKey = (post) => {
   const type = post.type;
@@ -18,6 +19,15 @@ const getComparisonData = async (viewerId, targetUsername) => {
 
   if (String(viewerId) === String(targetUser._id)) {
     throw new Error("Cannot compare with yourself");
+  }
+
+  if (targetUser.isPrivate) {
+    const canView = await canViewPrivateUserContent(viewerId, targetUser._id);
+    if (!canView) {
+      const err = new Error("This profile is private. You must follow them to compare taste.");
+      err.statusCode = 403;
+      throw err;
+    }
   }
 
   // Track the comparison for the Soulmate achievement

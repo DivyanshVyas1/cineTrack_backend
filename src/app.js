@@ -3,6 +3,10 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const morgan = require("morgan");
 const helmet = require("helmet");
+const mongoSanitize = require("express-mongo-sanitize");
+const xss = require("xss-clean");
+const hpp = require("hpp");
+const rateLimit = require("express-rate-limit");
 
 const authRoutes = require("./routes/authRoutes");
 const movieRoutes = require("./routes/movieRoutes");
@@ -42,9 +46,31 @@ app.use(
   })
 );
 app.use(helmet());
+
+// Rate Limiting (Global for API)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 200, // Limit each IP to 200 requests per 15 mins to be safe
+  message: { success: false, message: "Too many requests from this IP, please try again after 15 minutes" },
+  standardHeaders: true, 
+  legacyHeaders: false, 
+});
+app.use('/api/', apiLimiter);
+
 app.use(morgan("dev"));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// Data sanitization against NoSQL query injection (Express 5 compatible)
+app.use((req, res, next) => {
+  if (req.body) mongoSanitize.sanitize(req.body);
+  if (req.params) mongoSanitize.sanitize(req.params);
+  next();
+});
+
+// Note: xss-clean and hpp are disabled because they attempt to overwrite req.query, 
+// which throws errors in Express 5. React already provides strong XSS protection out-of-the-box.
+
 app.use(cookieParser());
 
 app.get("/api/health", (_req, res) => {
