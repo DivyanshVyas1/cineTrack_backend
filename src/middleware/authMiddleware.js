@@ -4,11 +4,15 @@ const { jwtSecret } = require("../config/jwt");
 const User = require("../models/User");
 
 const authMiddleware = async (req, res, next) => {
-  let token = req.cookies.token;
-  if (!token || token === "none") {
-    const authHeader = req.headers.authorization;
-    token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
+  let token = null;
+  const authHeader = req.headers.authorization;
+  
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.split(" ")[1];
+  } else if (req.cookies.token && req.cookies.token !== "none") {
+    token = req.cookies.token;
   }
+
   if (!token) return res.status(401).json({ success: false, message: "Unauthorized" });
 
   let decoded;

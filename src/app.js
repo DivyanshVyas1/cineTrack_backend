@@ -45,7 +45,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: false,
+}));
 
 // Rate Limiting (Global for API)
 const apiLimiter = rateLimit({
