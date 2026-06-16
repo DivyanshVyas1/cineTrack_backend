@@ -51,12 +51,12 @@ const getTrendingByType = async (type, limit = 8) => {
   const oneWeekAgo = new Date();
   oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
 
-  return Post.aggregate([
+  const pipeline = (matchExtra = {}) => [
     {
       $match: {
         type,
         visibility: "public",
-        createdAt: { $gte: oneWeekAgo },
+        ...matchExtra,
       },
     },
     {
@@ -87,7 +87,19 @@ const getTrendingByType = async (type, limit = 8) => {
         },
       },
     },
-  ]);
+  ];
+
+  // Try this week first
+  const weekResults = await Post.aggregate(pipeline({ createdAt: { $gte: oneWeekAgo } }));
+
+  if (weekResults.length > 0) {
+    return weekResults.map((r) => ({ ...r, isAllTime: false }));
+  }
+
+  // Fallback: all-time data
+  const allTimeResults = await Post.aggregate(pipeline());
+  return allTimeResults.map((r) => ({ ...r, isAllTime: true }));
 };
+
 
 module.exports = { getTopRatedSongs, getTrendingByType };
