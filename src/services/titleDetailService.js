@@ -1,5 +1,6 @@
 const Post = require("../models/Post");
 const { canViewPrivateUserContent } = require("./socialService");
+const { getTmdbEnrichedData, getTmdbTitleById } = require("./mediaSearchService");
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -52,7 +53,43 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
     .sort({ createdAt: -1 })
     .limit(100);
 
+  // ── No DB posts: fall back to TMDB if we have an externalId ──
   if (!posts.length) {
+    const postType = normalizePostType(type);
+    const isTmdbType = ["movie", "series"].includes(postType);
+    if (isTmdbType && externalId?.trim()) {
+      const [tmdbInfo, enriched] = await Promise.all([
+        getTmdbTitleById(externalId.trim(), postType).catch(() => null),
+        getTmdbEnrichedData(externalId.trim(), postType).catch(() => ({})),
+      ]);
+      if (tmdbInfo) {
+        return {
+          title: {
+            title: tmdbInfo.title,
+            type: mapPostTypeToDisplay(postType),
+            postType,
+            externalId: externalId.trim(),
+            poster: tmdbInfo.poster || "",
+            backdrop: tmdbInfo.backdrop || tmdbInfo.poster || "",
+            overview: tmdbInfo.overview || "",
+            artistName: "",
+            duration: tmdbInfo.duration || 0,
+            previewUrl: "",
+            youtubeVideoId: "",
+            youtubeUrl: "",
+            genres: tmdbInfo.genres || [],
+            trailer: enriched.trailer || null,
+            watchProviders: enriched.watchProviders || [],
+            cast: enriched.cast || [],
+            crew: enriched.crew || [],
+            recommendations: enriched.recommendations || [],
+          },
+          reviews: [],
+          stats: { count: 0, average: null },
+          inWatchlist: false,
+        };
+      }
+    }
     const err = new Error("Title not found");
     err.statusCode = 404;
     throw err;
@@ -96,20 +133,35 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
       ? Math.round((allRatings.reduce((a, b) => a + b, 0) / allRatings.length) * 10) / 10
       : null;
 
+  // Fetch TMDB data in parallel for movies/shows that have an externalId
+  const isTmdbType = ["movie", "series"].includes(sample.type);
+  const [enriched, tmdbBasic] = isTmdbType && sample.externalId
+    ? await Promise.all([
+        getTmdbEnrichedData(sample.externalId, sample.type).catch(() => ({})),
+        getTmdbTitleById(sample.externalId, sample.type).catch(() => null),
+      ])
+    : [{}, null];
+
   const titleInfo = {
     title: sample.title,
     type: mapPostTypeToDisplay(sample.type),
     postType: sample.type,
     externalId: sample.externalId || "",
-    poster: sample.poster || "",
-    backdrop: sample.poster || "",
-    overview: sample.artistName || "",
+    poster: sample.poster || tmdbBasic?.poster || "",
+    backdrop: tmdbBasic?.backdrop || sample.poster || "",
+    overview: tmdbBasic?.overview || sample.artistName || "",
     artistName: sample.artistName || "",
-    duration: sample.duration || 0,
+    duration: sample.duration || tmdbBasic?.duration || 0,
     previewUrl: sample.previewUrl || "",
     youtubeVideoId: sample.youtubeVideoId || "",
     youtubeUrl: sample.youtubeUrl || "",
-    genres: sample.genres || [],
+    genres: (sample.genres?.length ? sample.genres : tmdbBasic?.genres) || [],
+    // TMDB enriched
+    trailer: enriched.trailer || null,
+    watchProviders: enriched.watchProviders || [],
+    cast: enriched.cast || [],
+    crew: enriched.crew || [],
+    recommendations: enriched.recommendations || [],
   };
 
   let inWatchlist = false;

@@ -152,4 +152,104 @@ const getMediaDuration = async (externalId, type) => {
   }
 };
 
-module.exports = { searchSuggestions, normalizeType, getMediaDuration };
+/**
+ * Fetches Trailer + OTT Providers + Cast/Crew + Recommendations from TMDB in parallel.
+ * Returns gracefully empty arrays/nulls if any sub-call fails.
+ */
+const getTmdbEnrichedData = async (externalId, type) => {
+  if (!externalId) return { trailer: null, watchProviders: [], cast: [], crew: [], recommendations: [] };
+
+  const isSeries = normalizeType(type) === "series";
+  const base = isSeries ? `/tv/${externalId}` : `/movie/${externalId}`;
+
+  const safe = async (fn) => { try { return await fn(); } catch { return null; } };
+
+  const [videosData, providersData, creditsData, recsData] = await Promise.all([
+    safe(() => tmdbGet(`${base}/videos`)),
+    safe(() => tmdbGet(`${base}/watch/providers`)),
+    safe(() => tmdbGet(`${base}/credits`)),
+    safe(() => tmdbGet(`${base}/recommendations`, { page: 1 })),
+  ]);
+
+  // --- Trailer: pick official YouTube trailer first ---
+  const videos = videosData?.results || [];
+  const trailer =
+    videos.find((v) => v.type === "Trailer" && v.site === "YouTube" && v.official) ||
+    videos.find((v) => v.type === "Trailer" && v.site === "YouTube") ||
+    videos.find((v) => v.site === "YouTube") ||
+    null;
+
+  // --- OTT Providers (India IN region, flatrate = subscription) ---
+  const inProviders = providersData?.results?.IN || {};
+  const flatrate = inProviders.flatrate || [];
+  const rent = inProviders.rent || [];
+  const buy = inProviders.buy || [];
+  // Combine, deduplicate by provider_id
+  const allProviders = [...flatrate, ...rent, ...buy];
+  const seenIds = new Set();
+  const watchProviders = allProviders
+    .filter((p) => { if (seenIds.has(p.provider_id)) return false; seenIds.add(p.provider_id); return true; })
+    .map((p) => ({
+      id: p.provider_id,
+      name: p.provider_name,
+      logo: p.logo_path ? `https://image.tmdb.org/t/p/original${p.logo_path}` : null,
+      type: flatrate.some((f) => f.provider_id === p.provider_id) ? "stream" : rent.some((r) => r.provider_id === p.provider_id) ? "rent" : "buy",
+    }))
+    .slice(0, 8);
+
+  // --- Cast (top 15) ---
+  const cast = (creditsData?.cast || []).slice(0, 15).map((c) => ({
+    id: c.id,
+    name: c.name,
+    character: c.character || "",
+    photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+    order: c.order,
+  }));
+
+  // --- Crew: director(s) + writer ---
+  const crew = (creditsData?.crew || [])
+    .filter((c) => ["Director", "Writer", "Screenplay", "Creator"].includes(c.job))
+    .slice(0, 5)
+    .map((c) => ({ id: c.id, name: c.name, job: c.job, photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null }));
+
+  // --- Recommendations (top 8) ---
+  const recommendations = (recsData?.results || []).slice(0, 8).map((item) => ({
+    externalId: String(item.id),
+    title: isSeries ? (item.name || item.title) : (item.title || item.name),
+    poster: item.poster_path ? `https://image.tmdb.org/t/p/w342${item.poster_path}` : null,
+    type: isSeries ? "show" : "movie",
+    rating: item.vote_average ? Math.round(item.vote_average * 10) / 10 : null,
+  }));
+
+  return {
+    trailer: trailer ? { key: trailer.key, name: trailer.name } : null,
+    watchProviders,
+    cast,
+    crew,
+    recommendations,
+  };
+};
+
+/**
+ * Fetches basic title info from TMDB by ID (movie or TV).
+ * Used as fallback when no CineTrack posts exist for the title.
+ */
+const getTmdbTitleById = async (externalId, type) => {
+  await loadGenreMaps();
+  const isSeries = normalizeType(type) === "series";
+  const data = await tmdbGet(isSeries ? `/tv/${externalId}` : `/movie/${externalId}`);
+  const genreMap = isSeries ? tvGenreMap : movieGenreMap;
+
+  const title = isSeries ? (data.name || data.original_name) : (data.title || data.original_title);
+  const poster = data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : "";
+  const backdrop = data.backdrop_path ? `https://image.tmdb.org/t/p/w1280${data.backdrop_path}` : "";
+  const genres = (data.genres || []).map((g) => g.name).filter(Boolean);
+  const overview = data.overview || "";
+  const duration = isSeries
+    ? (data.episode_run_time?.[0] || 45)
+    : (data.runtime || 0);
+
+  return { title, poster, backdrop, overview, genres, duration };
+};
+
+module.exports = { searchSuggestions, normalizeType, getMediaDuration, getTmdbEnrichedData, getTmdbTitleById };
