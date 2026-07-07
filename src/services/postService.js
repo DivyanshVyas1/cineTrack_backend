@@ -117,7 +117,8 @@ const getFeed = async (viewerId) => {
   }
 
   const filtered = posts.filter((item) => {
-    if (!item.user?.isPrivate) return true;
+    if (!item.user) return false;
+    if (!item.user.isPrivate) return true;
     if (isAdmin) return true;
     const authorId = String(item.user._id);
     if (viewerId && authorId === String(viewerId)) return true;

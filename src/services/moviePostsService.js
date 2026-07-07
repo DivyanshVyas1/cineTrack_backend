@@ -65,6 +65,7 @@ const getPostsForMovie = async (movieId, viewerId) => {
   const allRatings = [];
 
   for (const post of posts) {
+    if (!post.user) continue;
     const authorId = String(post.user._id);
     const isAuthor = viewerId && authorId === String(viewerId);
 
