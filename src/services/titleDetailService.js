@@ -90,6 +90,36 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
         };
       }
     }
+    
+    // Generic fallback for music, books, or failed TMDB fetches
+    if (title && externalId) {
+      return {
+        title: {
+          title: title.trim(),
+          type: mapPostTypeToDisplay(postType),
+          postType,
+          externalId: externalId.trim(),
+          poster: postType === "music" ? `https://i.ytimg.com/vi/${externalId.trim()}/hqdefault.jpg` : "",
+          backdrop: postType === "music" ? `https://i.ytimg.com/vi/${externalId.trim()}/maxresdefault.jpg` : "",
+          overview: "",
+          artistName: "",
+          duration: 0,
+          previewUrl: postType === "music" ? externalId.trim() : "",
+          youtubeVideoId: postType === "music" ? externalId.trim() : "",
+          youtubeUrl: postType === "music" ? `https://music.youtube.com/watch?v=${externalId.trim()}` : "",
+          genres: [],
+          trailer: null,
+          watchProviders: [],
+          cast: [],
+          crew: [],
+          recommendations: [],
+        },
+        reviews: [],
+        stats: { count: 0, average: null },
+        inWatchlist: false,
+      };
+    }
+
     const err = new Error("Title not found");
     err.statusCode = 404;
     throw err;
