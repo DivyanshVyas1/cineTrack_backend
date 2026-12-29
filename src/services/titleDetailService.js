@@ -1,6 +1,7 @@
 const Post = require("../models/Post");
 const { canViewPrivateUserContent } = require("./socialService");
 const { getTmdbEnrichedData, getTmdbTitleById } = require("./mediaSearchService");
+const { getWatchmodeSources } = require("./watchmodeService");
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -58,11 +59,15 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
     const postType = normalizePostType(type);
     const isTmdbType = ["movie", "series"].includes(postType);
     if (isTmdbType && externalId?.trim()) {
-      const [tmdbInfo, enriched] = await Promise.all([
+      const [tmdbInfo, enriched, watchmodeSources] = await Promise.all([
         getTmdbTitleById(externalId.trim(), postType).catch(() => null),
         getTmdbEnrichedData(externalId.trim(), postType).catch(() => ({})),
+        getWatchmodeSources(externalId.trim(), postType).catch(() => []),
       ]);
       if (tmdbInfo) {
+        const finalProviders = watchmodeSources.length > 0
+          ? watchmodeSources
+          : (enriched.watchProviders || []);
         return {
           title: {
             title: tmdbInfo.title,
@@ -79,7 +84,7 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
             youtubeUrl: "",
             genres: tmdbInfo.genres || [],
             trailer: enriched.trailer || null,
-            watchProviders: enriched.watchProviders || [],
+            watchProviders: finalProviders,
             cast: enriched.cast || [],
             crew: enriched.crew || [],
             recommendations: enriched.recommendations || [],
@@ -163,14 +168,19 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
       ? Math.round((allRatings.reduce((a, b) => a + b, 0) / allRatings.length) * 10) / 10
       : null;
 
-  // Fetch TMDB data in parallel for movies/shows that have an externalId
+  // Fetch TMDB + Watchmode data in parallel for movies/shows that have an externalId
   const isTmdbType = ["movie", "series"].includes(sample.type);
-  const [enriched, tmdbBasic] = isTmdbType && sample.externalId
+  const [enriched, tmdbBasic, watchmodeSources] = isTmdbType && sample.externalId
     ? await Promise.all([
         getTmdbEnrichedData(sample.externalId, sample.type).catch(() => ({})),
         getTmdbTitleById(sample.externalId, sample.type).catch(() => null),
+        getWatchmodeSources(sample.externalId, sample.type).catch(() => []),
       ])
-    : [{}, null];
+    : [{}, null, []];
+
+  const finalProviders = watchmodeSources.length > 0
+    ? watchmodeSources
+    : (enriched.watchProviders || []);
 
   const titleInfo = {
     title: sample.title,
@@ -186,9 +196,9 @@ const getTitleDetail = async (type, title, externalId, viewerId) => {
     youtubeVideoId: sample.youtubeVideoId || "",
     youtubeUrl: sample.youtubeUrl || "",
     genres: (sample.genres?.length ? sample.genres : tmdbBasic?.genres) || [],
-    // TMDB enriched
+    // TMDB + Watchmode enriched
     trailer: enriched.trailer || null,
-    watchProviders: enriched.watchProviders || [],
+    watchProviders: finalProviders,
     cast: enriched.cast || [],
     crew: enriched.crew || [],
     recommendations: enriched.recommendations || [],

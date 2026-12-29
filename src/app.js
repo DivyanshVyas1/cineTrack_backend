@@ -20,6 +20,7 @@ const discoverRoutes = require("./routes/discoverRoutes");
 const titleRoutes = require("./routes/titleRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const shortsRoutes = require("./routes/shortsRoutes");
+const musicRoutes = require("./routes/musicRoutes");
 const notFoundMiddleware = require("./middleware/notFoundMiddleware");
 const errorMiddleware = require("./middleware/errorMiddleware");
 
@@ -103,6 +104,7 @@ app.use("/api/titles", titleRoutes);
 app.use("/api/discover", discoverRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/shorts", shortsRoutes);
+app.use("/api/music", musicRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
